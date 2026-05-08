@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>轮回井字棋 · 动态上限</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            background: linear-gradient(145deg, #1a2a3a 0%, #0f1a24 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .game-container {
+            background: rgba(22, 34, 48, 0.75);
+            backdrop-filter: blur(4px);
+            border-radius: 48px;
+            padding: 20px 24px 30px;
+            box-shadow: 0 25px 45px rgba(0, 0, 0, 0.4), inset 0 1px 1px rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            max-width: 750px;
+            width: 100%;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 1.8rem;
+            margin: 0 0 5px;
+            background: linear-gradient(135deg, #F9E0A0, #EBBF6E);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .sub {
+            text-align: center;
+            color: #b9d9f5;
+            font-size: 0.75rem;
+            margin-bottom: 15px;
+        }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .mode-btn, .size-btn {
+            background: #2c3e3f;
+            border: none;
+            padding: 6px 18px;
+            border-radius: 40px;
+            font-weight: bold;
+            font-size: 0.85rem;
+            cursor: pointer;
+            color: #eef4ff;
+            transition: 0.2s;
+        }
+
+        .mode-btn.active, .size-btn.active {
+            background: #EBBF6E;
+            color: #1e2a2f;
+            box-shadow: 0 0 8px rgba(235,191,110,0.5);
+        }
+
+        .ai-option {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: #0f1a1f70;
+            padding: 4px 14px;
+            border-radius: 40px;
+            font-size: 0.8rem;
+            color: #f2e8cf;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .names-panel {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            margin: 10px 0;
+            background: #1e2e38aa;
+            padding: 8px 15px;
+            border-radius: 60px;
+        }
+
+        .name-edit {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: #0f1a1f;
+            padding: 4px 12px;
+            border-radius: 40px;
+        }
+
+        .name-edit span {
+            font-weight: bold;
+            font-size: 1.1rem;
+        }
+
+        .name-edit input {
+            background: transparent;
+            border: 1px solid #EBBF6E;
+            border-radius: 20px;
+            padding: 4px 10px;
+            color: #ffefcf;
+            font-size: 0.8rem;
+            width: 80px;
+            text-align: center;
+        }
+
+        .board {
+            display: grid;
+            gap: 10px;
+            justify-content: center;
+            margin: 20px 0;
+        }
+
+        .board.size-3 {
+            grid-template-columns: repeat(3, minmax(70px, 90px));
+        }
+
+        .board.size-4 {
+            grid-template-columns: repeat(4, minmax(65px, 85px));
+        }
+
+        .cell {
+            aspect-ratio: 1 / 1;
+            background: #23303b;
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: 0.1s;
+            box-shadow: 0 6px 0 #0f171f;
+            text-shadow: 2px 2px 0 #1e2a2f;
+        }
+
+        .cell.X { color: #6ecf9e; text-shadow: 0 0 6px #5fbb8a; }
+        .cell.O { color: #f5b042; text-shadow: 0 0 6px #e79e2e; }
+
+        .cell.remove-anim {
+            animation: fadeOutScale 0.2s ease forwards;
+        }
+
+        @keyframes fadeOutScale {
+            0% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(0.2); opacity: 0; }
+        }
+
+        .win-highlight {
+            background: radial-gradient(circle, #f5e56b, #ddb52f);
+            box-shadow: 0 0 15px gold;
+        }
+
+        .info-panel {
+            background: #0e171fcc;
+            border-radius: 48px;
+            padding: 10px 18px;
+            margin: 15px 0;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status {
+            background: #1e2e38;
+            padding: 6px 18px;
+            border-radius: 40px;
+            font-weight: bold;
+            font-size: 0.9rem;
+            color: #FFE3B5;
+        }
+
+        .piece-count {
+            display: flex;
+            gap: 18px;
+            font-size: 0.85rem;
+            background: #00000066;
+            padding: 4px 16px;
+            border-radius: 40px;
+            color: #eef4ff;
+        }
+
+        .reset-btn {
+            background: #EBBF6E;
+            border: none;
+            padding: 6px 20px;
+            border-radius: 40px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        /* 统计数据 - 亮色文字，高对比 */
+        .stats {
+            display: flex;
+            justify-content: space-between;
+            gap: 20px;
+            font-size: 0.75rem;
+            background: #0a1218;
+            padding: 8px 14px;
+            border-radius: 40px;
+            color: #FFE6C7;   /* 亮米色 */
+            font-weight: 500;
+        }
+
+        footer {
+            font-size: 0.65rem;
+            text-align: center;
+            color: #87a6b3;
+            margin-top: 12px;
+        }
+
+        button:active { transform: translateY(1px); }
+
+        @media (max-width: 520px) {
+            .cell { font-size: 2rem; }
+            .board.size-3 { grid-template-columns: repeat(3, 70px); }
+            .board.size-4 { grid-template-columns: repeat(4, 65px); }
+        }
+    </style>
+</head>
+<body>
+<div class="game-container">
+    <h1>⚡ 轮回井字棋 ⚡</h1>
+    <div class="sub">3x3限3子 · 4x4限4子 · 永不和棋</div>
+
+    <div class="toolbar">
+        <button class="mode-btn" data-mode="twoPlayer">👥 双人对战</button>
+        <button class="mode-btn" data-mode="vsAI">🤖 困难 AI</button>
+        <button class="size-btn" data-size="3">3x3 经典</button>
+        <button class="size-btn" data-size="4">4x4 扩展</button>
+        <div id="aiOption" class="ai-option hidden">
+            <label><input type="checkbox" id="aiFirst"> 🤖 AI 先手</label>
+        </div>
+    </div>
+
+    <div class="names-panel">
+        <div class="name-edit"><span>✖️</span><input type="text" id="nameX" maxlength="10" value="玩家X"></div>
+        <div class="name-edit"><span>🅾️</span><input type="text" id="nameO" maxlength="10" value="玩家O"></div>
+    </div>
+
+    <div id="board" class="board size-3"></div>
+
+    <div class="info-panel">
+        <div class="status" id="status">✨ 双人模式 · X 先手</div>
+        <div class="piece-count" id="pieceCount">✖️ 0/3  🅾️ 0/3</div>
+        <button class="reset-btn" id="resetBtn">🔄 新的一局</button>
+    </div>
+    <div class="stats" id="statsPanel"></div>
+    <footer>下超限时自动移除最早棋子 | 胜利连线高亮 | 胜率自动保存</footer>
+</div>
+
+<script>
+    (function(){
+        // ----- 配置变量 -----
+        let boardSize = 3;            // 3 或 4
+        let maxPieces = 3;            // boardSize==3 →3, ==4→4
+        let winLen = 3;               // 连胜所需子数 = boardSize
+        
+        let board = [];
+        let xOrder = [], oOrder = [];
+        let currentTurn = 'X';
+        let gameActive = true;
+        let winner = null;
+        let mode = 'twoPlayer';       // 'twoPlayer' or 'vsAI'
+        let aiThinking = false;
+        let aiTimer = null;
+        
+        let winPatterns = [];
+        
+        // DOM 元素
+        const boardDiv = document.getElementById('board');
+        const statusDiv = document.getElementById('status');
+        const pieceCountSpan = document.getElementById('pieceCount');
+        const resetBtn = document.getElementById('resetBtn');
+        const modeBtns = document.querySelectorAll('.mode-btn');
+        const sizeBtns = document.querySelectorAll('.size-btn');
+        const aiOption = document.getElementById('aiOption');
+        const aiFirstChk = document.getElementById('aiFirst');
+        const nameX = document.getElementById('nameX');
+        const nameO = document.getElementById('nameO');
+        const statsPanel = document.getElementById('statsPanel');
+        
+        // ----- 数据看板 (localStorage) -----
+        let stats = {
+            twoPlayer: { X: 0, O: 0 },
+            vsAI: { X: 0, O: 0 }
+        };
+        
+        function loadStats() {
+            const saved = localStorage.getItem('oxgame_stats');
+            if(saved) {
+                try { stats = JSON.parse(saved); }
+                catch(e) {}
+            }
+            updateStatsUI();
+        }
+        
+        function saveStats() {
+            localStorage.setItem('oxgame_stats', JSON.stringify(stats));
+            updateStatsUI();
+        }
+        
+        function updateStatsUI() {
+            statsPanel.innerHTML = `
+                <span>🏆 双人对战: ${stats.twoPlayer.X} - ${stats.twoPlayer.O}</span>
+                <span>🤖 AI对战: 人类 ${stats.vsAI.X} - AI ${stats.vsAI.O}</span>
+            `;
+        }
+        
+        function recordWin(winnerPlayer) {
+            if(mode === 'twoPlayer') {
+                if(winnerPlayer === 'X') stats.twoPlayer.X++;
+                else stats.twoPlayer.O++;
+            } else {
+                if(winnerPlayer === 'X') stats.vsAI.X++;
+                else stats.vsAI.O++;
+            }
+            saveStats();
+        }
+        
+        // ----- 辅助函数 -----
+        function generateWinPatterns(size, len) {
+            const patterns = [];
+            // 行
+            for(let r=0; r<size; r++) {
+                for(let c=0; c<=size-len; c++) {
+                    let line = [];
+                    for(let k=0; k<len; k++) line.push(r*size + (c+k));
+                    patterns.push(line);
+                }
+            }
+            // 列
+            for(let c=0; c<size; c++) {
+                for(let r=0; r<=size-len; r++) {
+                    let line = [];
+                    for(let k=0; k<len; k++) line.push((r+k)*size + c);
+                    patterns.push(line);
+                }
+            }
+            // 主对角线
+            for(let r=0; r<=size-len; r++) {
+                for(let c=0; c<=size-len; c++) {
+                    let line = [];
+                    for(let k=0; k<len; k++) line.push((r+k)*size + (c+k));
+                    patterns.push(line);
+                }
+            }
+            // 副对角线
+            for(let r=0; r<=size-len; r++) {
+                for(let c=len-1; c<size; c++) {
+                    let line = [];
+                    for(let k=0; k<len; k++) line.push((r+k)*size + (c-k));
+                    patterns.push(line);
+                }
+            }
+            return patterns;
+        }
+        
+        function updateRuleBySize() {
+            maxPieces = (boardSize === 3) ? 3 : 4;
+            winLen = boardSize;
+            winPatterns = generateWinPatterns(boardSize, winLen);
+            // 高亮尺寸按钮
+            sizeBtns.forEach(btn => {
+                if(parseInt(btn.dataset.size) === boardSize) btn.classList.add('active');
+                else btn.classList.remove('active');
+            });
+        }
+        
+        function initBoardArray() {
+            return Array(boardSize * boardSize).fill(null);
+        }
+        
+        // 落子 + 自动移除
+        function addPiece(player, pos) {
+            if(board[pos] !== null) return null;
+            let queue = player === 'X' ? xOrder : oOrder;
+            let removed = null;
+            if(queue.length === maxPieces) {
+                removed = queue.shift();
+                board[removed] = null;
+                // 动画
+                const cell = document.querySelector(`.cell[data-idx='${removed}']`);
+                if(cell) {
+                    cell.classList.add('remove-anim');
+                    setTimeout(() => cell.classList.remove('remove-anim'), 200);
+                }
+            }
+            board[pos] = player;
+            queue.push(pos);
+            return removed;
+        }
+        
+        function checkWinner() {
+            for(let pat of winPatterns) {
+                let marks = pat.map(i => board[i]);
+                if(marks.every(m => m === 'X')) return 'X';
+                if(marks.every(m => m === 'O')) return 'O';
+            }
+            return null;
+        }
+        
+        function highlightWinningLine() {
+            for(let pat of winPatterns) {
+                let marks = pat.map(i => board[i]);
+                if(marks.every(m => m === 'X') || marks.every(m => m === 'O')) {
+                    pat.forEach(i => {
+                        let cell = document.querySelector(`.cell[data-idx='${i}']`);
+                        if(cell) cell.classList.add('win-highlight');
+                    });
+                    return;
+                }
+            }
+        }
+        
+        function renderUI() {
+            // 更新格子
+            const cells = document.querySelectorAll('.cell');
+            for(let i=0; i<cells.length; i++) {
+                const mark = board[i];
+                cells[i].textContent = mark || '';
+                cells[i].classList.toggle('X', mark === 'X');
+                cells[i].classList.toggle('O', mark === 'O');
+            }
+            pieceCountSpan.innerHTML = `✖️ ${xOrder.length}/${maxPieces}  🅾️ ${oOrder.length}/${maxPieces}`;
+            
+            if(!gameActive && winner) {
+                const wName = (winner === 'X' ? nameX.value : nameO.value) || winner;
+                statusDiv.innerHTML = `🏆 ${wName} 获胜！ 🏆`;
+                return;
+            } else if(!gameActive) {
+                statusDiv.innerHTML = `⚡ 游戏结束 ⚡`;
+                return;
+            }
+            
+            if(mode === 'twoPlayer') {
+                let curName = (currentTurn === 'X' ? nameX.value : nameO.value) || currentTurn;
+                statusDiv.innerHTML = `🎲 ${curName} 回合 · 落子 🎲`;
+            } else {
+                if(currentTurn === 'X') statusDiv.innerHTML = `🧑‍🎤 ${nameX.value || '你'} 的回合`;
+                else statusDiv.innerHTML = `🤖 AI 思考中 ...`;
+            }
+        }
+        
+        function attemptMove(player, pos) {
+            if(!gameActive) return false;
+            if(player !== currentTurn) return false;
+            if(board[pos] !== null) return false;
+            
+            addPiece(player, pos);
+            const win = checkWinner();
+            if(win) {
+                gameActive = false;
+                winner = win;
+                recordWin(win);
+                renderUI();
+                highlightWinningLine();
+                return true;
+            }
+            currentTurn = (currentTurn === 'X') ? 'O' : 'X';
+            renderUI();
+            return true;
+        }
+        
+        function resetGame() {
+            if(aiTimer) clearTimeout(aiTimer);
+            aiThinking = false;
+            board = initBoardArray();
+            xOrder = [];
+            oOrder = [];
+            gameActive = true;
+            winner = null;
+            if(mode === 'twoPlayer') currentTurn = 'X';
+            else currentTurn = aiFirstChk.checked ? 'O' : 'X';
+            
+            document.querySelectorAll('.cell').forEach(cell => {
+                cell.classList.remove('win-highlight', 'remove-anim');
+            });
+            renderUI();
+            
+            if(mode === 'vsAI' && currentTurn === 'O') triggerAI();
+        }
+        
+        function rebuildBoard() {
+            const total = boardSize * boardSize;
+            boardDiv.className = `board size-${boardSize}`;
+            boardDiv.innerHTML = '';
+            for(let i=0; i<total; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.setAttribute('data-idx', i);
+                cell.addEventListener('click', (idx => () => onCellClick(idx))(i));
+                boardDiv.appendChild(cell);
+            }
+            board = initBoardArray();
+            xOrder = [];
+            oOrder = [];
+            gameActive = true;
+            winner = null;
+            currentTurn = (mode === 'twoPlayer' || (mode === 'vsAI' && !aiFirstChk.checked)) ? 'X' : 'O';
+            renderUI();
+            if(mode === 'vsAI' && currentTurn === 'O') triggerAI();
+        }
+        
+        function setBoardSize(size) {
+            if(size === boardSize) return;
+            boardSize = size;
+            updateRuleBySize();
+            rebuildBoard();
+        }
+        
+        // ----- AI 模块 (适应动态胜利长度和上限) -----
+        function evalBoard(boardState, player, opponent) {
+            let score = 0;
+            for(let pat of winPatterns) {
+                const marks = pat.map(i => boardState[i]);
+                const pCount = marks.filter(m => m === player).length;
+                const oCount = marks.filter(m => m === opponent).length;
+                const empty = marks.filter(m => m === null).length;
+                if(pCount === winLen) score += 10000;
+                else if(pCount === winLen-1 && empty === 1) score += 500;
+                else if(pCount === winLen-2 && empty === 2) score += 20;
+                if(oCount === winLen-1 && empty === 1) score += 400;
+                if(oCount === winLen) score -= 10000;
+            }
+            // 中心偏好 (3x3用4, 4x4用5, 其他情况忽略)
+            const center = (boardSize === 3) ? 4 : (boardSize===4 ? 5 : -1);
+            if(center !== -1 && boardState[center] === player) score += 12;
+            return score;
+        }
+        
+        function getBestAIMove() {
+            let bestScore = -Infinity;
+            let bestPos = -1;
+            for(let i=0; i<board.length; i++) {
+                if(board[i] !== null) continue;
+                // 模拟AI落子
+                let simBoard = [...board];
+                let simX = [...xOrder];
+                let simO = [...oOrder];
+                let queue = (currentTurn === 'O') ? simO : simX;
+                if(queue.length === maxPieces) {
+                    let oldest = queue.shift();
+                    simBoard[oldest] = null;
+                }
+                simBoard[i] = 'O';
+                queue.push(i);
+                // 直接胜利判断
+                let winNow = false;
+                for(let pat of winPatterns) {
+                    if(pat.every(idx => simBoard[idx] === 'O')) { winNow=true; break; }
+                }
+                if(winNow) return i;
+                
+                let aiScore = evalBoard(simBoard, 'O', 'X');
+                // 防守: 模拟玩家下一步最坏情况
+                let worstDef = Infinity;
+                for(let j=0; j<simBoard.length; j++) {
+                    if(simBoard[j] !== null) continue;
+                    let nb = [...simBoard];
+                    let nx = [...simX];
+                    let no = [...simO];
+                    let tq = (currentTurn === 'X') ? nx : no;
+                    if(tq.length === maxPieces) {
+                        let old = tq.shift();
+                        nb[old] = null;
+                    }
+                    nb[j] = 'X';
+                    tq.push(j);
+                    let oppScore = evalBoard(nb, 'X', 'O');
+                    if(oppScore < worstDef) worstDef = oppScore;
+                }
+                let total = aiScore - worstDef * 0.9;
+                if(total > bestScore) { bestScore = total; bestPos = i; }
+            }
+            if(bestPos === -1) {
+                for(let i=0; i<board.length; i++) if(board[i] === null) return i;
+            }
+            return bestPos;
+        }
+        
+        function performAI() {
+            if(!gameActive || mode !== 'vsAI' || currentTurn !== 'O' || aiThinking) return;
+            aiThinking = true;
+            renderUI();
+            if(aiTimer) clearTimeout(aiTimer);
+            aiTimer = setTimeout(() => {
+                aiTimer = null;
+                if(gameActive && mode === 'vsAI' && currentTurn === 'O') {
+                    let best = getBestAIMove();
+                    if(best !== -1 && board[best] === null) attemptMove('O', best);
+                }
+                aiThinking = false;
+                renderUI();
+                if(gameActive && mode === 'vsAI' && currentTurn === 'O') performAI();
+            }, 40);
+        }
+        
+        function triggerAI() {
+            if(mode === 'vsAI' && gameActive && currentTurn === 'O' && !aiThinking) performAI();
+        }
+        
+        function onCellClick(idx) {
+            if(!gameActive) return;
+            if(aiThinking) return;
+            if(mode === 'twoPlayer') {
+                attemptMove(currentTurn, idx);
+                renderUI();
+            } else {
+                if(currentTurn !== 'X') return;
+                attemptMove('X', idx);
+                renderUI();
+                if(gameActive && currentTurn === 'O') triggerAI();
+            }
+        }
+        
+        function setMode(newMode) {
+            mode = newMode;
+            modeBtns.forEach(btn => {
+                if(btn.dataset.mode === mode) btn.classList.add('active');
+                else btn.classList.remove('active');
+            });
+            if(mode === 'vsAI') aiOption.classList.remove('hidden');
+            else aiOption.classList.add('hidden');
+            resetGame();
+        }
+        
+        // 事件绑定
+        resetBtn.addEventListener('click', resetGame);
+        modeBtns.forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
+        sizeBtns.forEach(btn => btn.addEventListener('click', () => setBoardSize(parseInt(btn.dataset.size))));
+        aiFirstChk.addEventListener('change', () => { if(mode === 'vsAI') resetGame(); });
+        nameX.addEventListener('change', renderUI);
+        nameO.addEventListener('change', renderUI);
+        
+        // 初始化
+        loadStats();
+        updateRuleBySize();
+        board = initBoardArray();
+        rebuildBoard();
+        setMode('twoPlayer');
+    })();
+</script>
+</body>
+</html>
